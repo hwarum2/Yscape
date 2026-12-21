@@ -88,7 +88,7 @@ def build_message(target: Target, day: date, themes: list[xdungeon.Theme], opene
     if free:
         lines = [f"🔓 {head} 예약 가능!" if opened_now else f"✅ {head} 빈자리 있어요"]
         lines += [f'👉 <a href="{html.escape(s.url or "")}">{s.time} 예약하기</a>' for s in free]
-        lines.append("캡차 5자리 입력 → 예약하기 → <b>10분 안에 입금</b>해야 확정돼요.")
+        lines.append("'예약채우기' 북마크 → 캡차 5자리 → 예약하기 → <b>10분 안에 입금</b>해야 확정돼요.")
         return "\n".join(lines)
     if opened_now:
         want = ", ".join(target.times) if target.times else "전체"

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>예약 정보 자동입력 북마크</title>
+<meta name="claude:search" content="방탈출 예약 화면에서 이름, 전화번호, 인원, 동의 체크를 한 번에 채워 주는 북마크(북마클릿)를 만드는 도구입니다. 정보를 입력하면 북마크 주소가 만들어지고, 복사해서 휴대폰 브라우저 북마크로 저장하는 방법을 안내합니다. 입력한 정보는 이 화면 안에서만 쓰이고 저장되거나 전송되지 않습니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#ffffff,#0c3242);--ink:light-dark(#06222e,#e6f5fa);--mute:light-dark(#3d5a66,#9cc0cc);--line:light-dark(#b9dbe6,#1d4b5c);--hot:#ff2e7e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:32px 16px 56px}
+h1{font:800 clamp(30px,6vw,46px)/1.1 "Noto Sans KR",sans-serif;margin:0 0 10px}
+h2{font-size:20px;margin:0 0 12px}
+p{margin:0 0 12px;max-width:68ch}
+.lead{color:var(--mute);font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px;margin-top:24px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input,select{width:100%;font:16px/1.4 inherit;padding:12px 14px;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+button{font:700 17px/1 "Noto Sans KR",sans-serif;min-height:52px;width:100%;margin-top:18px;border:0;border-radius:12px;background:var(--hot);color:#fff;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+pre{overflow-x:auto;white-space:pre-wrap;word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;font:13px/1.5 "Space Grotesk",monospace;max-height:9em;margin:14px 0 0}
+.ok{color:var(--hot);font-weight:700;min-height:1.6em;margin-top:10px}
+ol{padding-inline-start:1.3em;margin:0 0 16px}
+li{margin-bottom:6px}
+.tag{display:inline-block;font:700 13px/1 "Noto Sans KR",sans-serif;background:var(--hot);color:#fff;border-radius:999px;padding:6px 10px;margin-bottom:10px}
+.note{font-size:14px;color:var(--mute);margin-top:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>예약 정보 자동입력 북마크</h1>
+<p class="lead">예약 화면에서 북마크를 한 번 누르면 이름, 전화번호, 인원, 동의 체크가 채워지고 캡차 칸으로 바로 이동해요. 캡차 5자리만 직접 입력하면 돼요.</p>
+
+<div class="grid">
+<section>
+<h2>1. 내 정보 넣기</h2>
+<form id="f" autocomplete="on">
+<label for="nm">예약자 이름 (입금자명과 같아야 해요)</label>
+<input id="nm" name="nm" autocomplete="name" placeholder="성함">
+<label for="m1">연락처</label>
+<div class="row">
+<input id="m1" name="m1" inputmode="numeric" maxlength="3" value="010" aria-label="연락처 앞자리">
+<input id="m2" name="m2" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="연락처 가운데">
+<input id="m3" name="m3" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="연락처 끝자리">
+</div>
+<label for="ps">인원</label>
+<select id="ps" name="ps">
+<option value="2">2명</option><option value="3">3명</option><option value="4">4명</option><option value="5">5명</option><option value="6">6명</option>
+</select>
+<button type="submit" id="go" disabled>북마크 주소 복사하기</button>
+</form>
+<pre id="out" hidden></pre>
+<div class="ok" id="msg" role="status"></div>
+<p class="note">입력한 정보는 이 화면 안에서만 쓰여요. 어디에도 저장하거나 보내지 않아요. 정보는 복사한 북마크 주소 안에만 들어가요.</p>
+</section>
+
+<section>
+<h2>2. 휴대폰에 북마크로 저장하기</h2>
+<span class="tag">아이폰 Safari</span>
+<ol>
+<li>아무 페이지에서 공유 버튼 → <b>북마크 추가</b>, 이름은 <b>예약채우기</b>로 저장</li>
+<li>북마크 목록 → 편집 → 방금 만든 북마크를 누르고 주소 칸을 지운 뒤 복사한 주소를 붙여넣기</li>
+<li>예약 화면에서 북마크 → <b>예약채우기</b>를 누르면 끝</li>
+</ol>
+<span class="tag">안드로이드 Chrome</span>
+<ol>
+<li>아무 페이지에서 ⋮ → ☆ 북마크 → 편집, 이름은 <b>예약채우기</b></li>
+<li>URL 칸을 지우고 복사한 주소를 붙여넣고 저장</li>
+<li>예약 화면에서 주소창에 <b>예약채우기</b>를 입력하고, 아래 뜨는 북마크(별 모양)를 누르면 끝</li>
+</ol>
+<p class="note">텔레그램 링크가 텔레그램 안의 브라우저로 열리면 북마크를 쓸 수 없어요. 링크를 길게 눌러 Safari나 Chrome으로 열어 주세요. 정보가 바뀌면 여기서 새로 만들어 북마크 주소만 바꾸면 돼요.</p>
+</section>
+</div>
+</main>
+<script>
+{
+const $ = i => document.getElementById(i);
+const ids = ['nm','m1','m2','m3'];
+const ready = () => $('nm').value.trim() && /^\d{3}$/.test($('m1').value) && /^\d{3,4}$/.test($('m2').value) && /^\d{4}$/.test($('m3').value);
+const upd = () => { $('go').disabled = !ready(); };
+ids.forEach(i => $(i).addEventListener('input', upd));
+upd();
+
+const build = () => {
+  const d = JSON.stringify({n: $('nm').value.trim(), a: $('m1').value, b: $('m2').value, c: $('m3').value, p: $('ps').value});
+  const code = `(()=>{const d=${d};const f=document.register;if(!f){alert('예약 정보 입력 화면에서 눌러 주세요');return}const e=f.elements;e['name'].value=d.n;e.mobile1.value=d.a;e.mobile2.value=d.b;e.mobile3.value=d.c;const p=e.person;if(p){p.value=d.p;if(window.jQuery)jQuery(p).trigger('change')}['agree_all','agree_a','agree_b','agree_c'].forEach(k=>{if(e[k])e[k].checked=true});const q=e.input_captcha;if(q){q.scrollIntoView({block:'center'});q.focus()}})()`;
+  return 'javascript:' + encodeURIComponent(code);
+};
+
+$('f').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  if (!ready()) return;
+  const url = build();
+  const out = $('out');
+  out.hidden = false;
+  out.textContent = url;
+  try {
+    await navigator.clipboard.writeText(url);
+    $('msg').textContent = '복사했어요. 이제 오른쪽 방법대로 북마크에 붙여넣으세요.';
+  } catch {
+    const r = document.createRange(); r.selectNodeContents(out);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    $('msg').textContent = '자동 복사가 막혔어요. 위 주소를 길게 눌러 전체 복사해 주세요.';
+  }
+});
+}
+</script>
+</body>
+</html>
