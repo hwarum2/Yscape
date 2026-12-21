@@ -111,6 +111,18 @@ class ScheduleTest(unittest.TestCase):
         self.assertIn("1분 전", sent[1][1])
         self.assertIn("11:20 예약하기", sent[2][1])
 
+    def test_done_set_prevents_double_alert(self):
+        t = watch.Target("홍대던전", "사라진 보물", set(), {6}, [])
+        now = datetime(2026, 12, 21, 13, 0, 30, tzinfo=KST)
+        sent, done = [], set()
+        with mock.patch.object(xdungeon, "fetch_html", return_value=OPEN_PAGE), \
+             mock.patch.object(watch, "notify", side_effect=lambda text, a: sent.append(text)), \
+             mock.patch.object(watch, "datetime") as dt, mock.patch.object(watch._time, "sleep"):
+            dt.now.return_value = now
+            watch.run_scheduled([t], now, args(), done)
+            watch.run_scheduled([t], now + timedelta(minutes=1), args(), done)
+        self.assertEqual(len(sent), 1)
+
     def test_skips_other_branches_and_days(self):
         t = watch.Target("홍대던전", "사라진 보물", set(), {5}, [])  # 토요일 아님
         now = datetime(2026, 12, 21, 12, 30, tzinfo=KST)

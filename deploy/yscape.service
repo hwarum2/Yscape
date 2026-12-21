@@ -1,0 +1,15 @@
+[Unit]
+Description=Yscape 방탈출 예약 오픈 감시
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Yscape
+EnvironmentFile=/etc/yscape.env
+ExecStart=/usr/bin/python3 -u -m yscape.server
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

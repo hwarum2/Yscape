@@ -179,8 +179,11 @@ def poll_until_open(branch: str, day: date, open_at: datetime, max_wait: float, 
     return None
 
 
-def run_scheduled(targets: list[Target], now: datetime, args) -> int:
-    """곧(또는 방금) 열리는 지점만 골라 오픈 순간을 감시한다."""
+def run_scheduled(targets: list[Target], now: datetime, args, done: set | None = None) -> int:
+    """곧(또는 방금) 열리는 지점만 골라 오픈 순간을 감시한다.
+
+    done: 이미 처리한 (지점, 날짜). 서버처럼 계속 도는 경우 같은 오픈을 두 번 알리지 않게 한다.
+    """
     today = now.date()
     by_branch: dict[str, list[Target]] = defaultdict(list)
     for t in targets:
@@ -193,7 +196,7 @@ def run_scheduled(targets: list[Target], now: datetime, args) -> int:
         if not (now - timedelta(minutes=args.late_grace) <= open_at <= now + timedelta(minutes=args.lookahead)):
             continue
         wanted = [t for t in ts if t.wants(day)]
-        if wanted:
+        if wanted and (done is None or (branch, day) not in done):
             jobs.append((open_at, branch, day, wanted))
 
     if not jobs:
@@ -201,6 +204,8 @@ def run_scheduled(targets: list[Target], now: datetime, args) -> int:
         return 0
 
     for open_at, branch, day, wanted in sorted(jobs):
+        if done is not None:
+            done.add((branch, day))
         send_reminders(open_at, branch, day, wanted, args)
         themes = poll_until_open(branch, day, open_at, args.max_wait, args.interval, args.lead)
         if themes is None:

@@ -1,9 +1,8 @@
 name: 텔레그램 명령
 
 on:
+  # 예약 실행은 GitHub에서 제때 시작되지 않아 껐어요. 상시 감시는 오라클 서버(yscape.server)가 맡아요.
   # GitHub 예약 실행의 최소 간격이 5분이라 답장이 5~15분 늦을 수 있어요.
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 concurrency:
