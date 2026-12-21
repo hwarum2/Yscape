@@ -1,6 +1,6 @@
 import argparse
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -89,9 +89,27 @@ class ScheduleTest(unittest.TestCase):
              mock.patch.object(watch, "datetime") as dt, mock.patch.object(watch._time, "sleep"):
             dt.now.return_value = now
             watch.run_scheduled([t], now, args())
-        self.assertEqual(len(sent), 1)
+        self.assertEqual(len(sent), 1)  # 1초 전 시작이라 준비 알림은 건너뜀
         self.assertIn("예약 가능", sent[0])
         self.assertEqual(pages, [])
+
+    def test_reminders_before_open(self):
+        t = watch.Target("홍대던전", "사라진 보물", set(), {6}, ["11:20"])
+        clock = [datetime(2026, 12, 21, 12, 17, tzinfo=KST)]
+        sent = []
+
+        def fake_sleep(sec):
+            clock[0] += timedelta(seconds=sec)
+
+        with mock.patch.object(xdungeon, "fetch_html", return_value=OPEN_PAGE), \
+             mock.patch.object(watch, "notify", side_effect=lambda text, a: sent.append((clock[0], text))), \
+             mock.patch.object(watch, "datetime") as dt, mock.patch.object(watch._time, "sleep", side_effect=fake_sleep):
+            dt.now.side_effect = lambda tz=None: clock[0]
+            watch.run_scheduled([t], clock[0], args(lead=20, interval=1.5))
+        self.assertEqual([c.strftime("%H:%M:%S") for c, _ in sent], ["12:55:00", "12:59:00", "12:59:40"])
+        self.assertIn("5분 전", sent[0][1])
+        self.assertIn("1분 전", sent[1][1])
+        self.assertIn("11:20 예약하기", sent[2][1])
 
     def test_skips_other_branches_and_days(self):
         t = watch.Target("홍대던전", "사라진 보물", set(), {5}, [])  # 토요일 아님

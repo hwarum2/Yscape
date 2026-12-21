@@ -96,14 +96,35 @@ def build_message(target: Target, day: date, themes: list[xdungeon.Theme], opene
     return None
 
 
+def sleep_until(when: datetime, label: str = "") -> None:
+    wait = (when - datetime.now(KST)).total_seconds()
+    if wait > 0:
+        if label:
+            print(f"{label} ({wait:.0f}초)", flush=True)
+        _time.sleep(wait)
+
+
+REMINDERS = (5, 1)  # 오픈 몇 분 전에 준비 알림을 보낼지
+
+
+def send_reminders(open_at: datetime, branch: str, day: date, wanted: list[Target], args) -> None:
+    """오픈 5분 전, 1분 전에 준비 알림. 이미 지난 시각은 건너뛴다."""
+    what = "\n".join(
+        f"• {html.escape(t.theme)} {', '.join(t.times) if t.times else '전체 시간'}" for t in wanted
+    )
+    for m in REMINDERS:
+        at = open_at - timedelta(minutes=m)
+        if datetime.now(KST) >= at:
+            continue
+        sleep_until(at, f"[{branch}] {m}분 전 알림 대기")
+        notify(f"⏰ <b>{branch}</b> {fmt_day(day)} 예약 오픈 {m}분 전이에요 ({open_at:%H:%M})\n{what}\n"
+               "휴대폰 들고 대기해 주세요!", args)
+
+
 def poll_until_open(branch: str, day: date, open_at: datetime, max_wait: float, interval: float,
                     lead: float) -> list[xdungeon.Theme] | None:
     """오픈 직전부터 페이지를 반복 조회해서 열리면 테마 목록을 돌려준다."""
-    start = open_at - timedelta(seconds=lead)
-    wait = (start - datetime.now(KST)).total_seconds()
-    if wait > 0:
-        print(f"[{branch}] {open_at:%H:%M:%S} 오픈 대기 중 ({wait:.0f}초)", flush=True)
-        _time.sleep(wait)
+    sleep_until(open_at - timedelta(seconds=lead), f"[{branch}] {open_at:%H:%M} 오픈 대기")
     deadline = open_at + timedelta(seconds=max_wait)
     tries = 0
     while datetime.now(KST) < deadline:
@@ -141,6 +162,7 @@ def run_scheduled(targets: list[Target], now: datetime, args) -> int:
         return 0
 
     for open_at, branch, day, wanted in sorted(jobs):
+        send_reminders(open_at, branch, day, wanted, args)
         themes = poll_until_open(branch, day, open_at, args.max_wait, args.interval, args.lead)
         if themes is None:
             notify(f"⚠️ {branch} {fmt_day(day)} 오픈 시각이 지나도 예약이 열리지 않았어요. 사이트를 직접 확인해 주세요.\n"
