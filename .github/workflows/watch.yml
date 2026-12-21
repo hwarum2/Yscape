@@ -8,10 +8,10 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "now = 지금 바로 빈자리 확인 / scheduled = 곧 열리는 지점 감시"
+        description: "now = 지금 바로 빈자리 확인 / scheduled = 곧 열리는 지점 감시 / test = 텔레그램 연결 테스트"
         default: now
         type: choice
-        options: [now, scheduled]
+        options: [now, scheduled, test]
 
 concurrency:
   group: watch
@@ -33,6 +33,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "now" ]; then
             python -m yscape.watch --now
+          elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "test" ]; then
+            python -m yscape.watch --test
           else
             python -m yscape.watch
           fi
