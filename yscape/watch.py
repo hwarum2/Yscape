@@ -245,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="xdungeon 예약 오픈 감시 + 텔레그램 알림")
     p.add_argument("--targets", default="targets.toml", type=Path)
     p.add_argument("--now", action="store_true", help="지금 바로 한 번 확인")
+    p.add_argument("--list", action="store_true", help="감시 목록을 텔레그램으로 보내기")
     p.add_argument("--test", action="store_true", help="텔레그램 연결 테스트 메시지 보내기")
     p.add_argument("--dry-run", action="store_true", help="텔레그램 대신 콘솔 출력")
     p.add_argument("--lookahead", type=float, default=70, help="몇 분 뒤 오픈까지 기다릴지 (기본 70)")
@@ -255,6 +256,9 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
 
     targets = load_targets(args.targets)
+    if args.list:
+        notify("✏️ 감시 목록이 바뀌었어요\n\n" + describe_targets(targets, datetime.now(KST)), args)
+        return 0
     if args.test:
         notify("✅ Yscape 텔레그램 연결 완료!\n\n" + describe_targets(targets, datetime.now(KST)), args)
         return 0
