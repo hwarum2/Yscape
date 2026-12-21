@@ -138,3 +138,29 @@ class ScheduleTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DescribeTest(unittest.TestCase):
+    def test_describe(self):
+        now = datetime(2026, 12, 21, 17, 30, tzinfo=KST)
+        ts = [watch.Target("강남던전", "강남목욕탕", {date(2026, 12, 31), date(2026, 12, 22)}, set(), ["18:40"]),
+              watch.Target("홍대던전", "날씨의 신", set(), {5}, [])]
+        text = watch.describe_targets(ts, now)
+        self.assertIn("12/31(목) → 12/25(금) 16:00 오픈", text)
+        self.assertIn("12/22(화) → 이미 열림", text)
+        self.assertIn("다음: 1/2(토) (12/27(일) 13:00 오픈)", text)
+        # 홍대 오픈(13:00) 전이면 12/27은 아직 안 열림
+        early = datetime(2026, 12, 21, 12, 0, tzinfo=KST)
+        self.assertEqual(watch.first_unopened_date("홍대던전", early), date(2026, 12, 27))
+
+    def test_bot_commands(self):
+        from yscape import bot
+        p = FIX / "targets_cmd.toml"
+        p.write_text('[[target]]\nbranch="강남던전"\ntheme="강남목욕탕"\ndates=["2026-12-31"]\n', encoding="utf-8")
+        try:
+            self.assertIn("감시 중인 대상 1개", bot.reply_for("/list@yscape_bot", p))
+            self.assertIn("감시 중인 대상 1개", bot.reply_for("목록", p))
+            self.assertIn("/list", bot.reply_for("/help", p))
+            self.assertIsNone(bot.reply_for("안녕", p))
+        finally:
+            p.unlink()

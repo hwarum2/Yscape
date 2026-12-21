@@ -74,6 +74,45 @@ def fmt_day(d: date) -> str:
     return f"{d.month}/{d.day}({WEEKDAY_KO[d.weekday()]})"
 
 
+def first_unopened_date(branch: str, now: datetime) -> date:
+    """아직 예약이 열리지 않은 가장 이른 이용 날짜."""
+    today = now.date()
+    opened_today = now >= xdungeon.open_datetime(branch, today)
+    return today + timedelta(days=xdungeon.OPEN_DAYS_AHEAD + (1 if opened_today else 0))
+
+
+def open_at_for(branch: str, day: date) -> datetime:
+    """이용 날짜 `day`의 예약이 열리는 시각."""
+    return xdungeon.open_datetime(branch, day - timedelta(days=xdungeon.OPEN_DAYS_AHEAD))
+
+
+def fmt_open(dt: datetime) -> str:
+    return f"{fmt_day(dt.date())} {dt:%H:%M}"
+
+
+def describe_targets(targets: list[Target], now: datetime) -> str:
+    if not targets:
+        return "📋 감시 중인 대상이 없어요. targets.toml에 추가해 주세요."
+    lines = [f"📋 감시 중인 대상 {len(targets)}개"]
+    for t in targets:
+        times = ", ".join(t.times) if t.times else "전체 시간"
+        first = first_unopened_date(t.branch, now)
+        lines.append(f"\n<b>{html.escape(t.label())}</b> · {html.escape(times)}")
+        for d in sorted(t.dates):
+            if d < now.date():
+                state = "지난 날짜"
+            elif d < first:
+                state = "이미 열림 (빈자리 확인은 Actions에서 now 실행)"
+            else:
+                state = f"{fmt_open(open_at_for(t.branch, d))} 오픈"
+            lines.append(f"• {fmt_day(d)} → {state}")
+        if t.weekdays:
+            days = "·".join(WEEKDAY_KO[w] for w in sorted(t.weekdays))
+            nxt = next(first + timedelta(days=i) for i in range(7) if (first + timedelta(days=i)).weekday() in t.weekdays)
+            lines.append(f"• 매주 {days} → 다음: {fmt_day(nxt)} ({fmt_open(open_at_for(t.branch, nxt))} 오픈)")
+    return "\n".join(lines)
+
+
 def build_message(target: Target, day: date, themes: list[xdungeon.Theme], opened_now: bool) -> str | None:
     """대상에 맞는 결과 메시지. 알릴 게 없으면 None."""
     head = f"<b>{html.escape(target.label())}</b> · {fmt_day(day)}"
@@ -217,9 +256,7 @@ def main(argv: list[str] | None = None) -> int:
 
     targets = load_targets(args.targets)
     if args.test:
-        lines = ["✅ Yscape 텔레그램 연결 완료!", f"감시 중인 대상 {len(targets)}개"]
-        lines += [f"• {html.escape(t.label())} ({xdungeon.BRANCHES[t.branch][1]:%H:%M} 오픈)" for t in targets]
-        notify("\n".join(lines), args)
+        notify("✅ Yscape 텔레그램 연결 완료!\n\n" + describe_targets(targets, datetime.now(KST)), args)
         return 0
     if not targets:
         print("targets.toml에 감시 대상이 없어요.")
