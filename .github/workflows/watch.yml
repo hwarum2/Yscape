@@ -1,0 +1,38 @@
+name: 예약 오픈 감시
+
+on:
+  # 지점 오픈 시각(한국 13~21시 정각)보다 약 40분 먼저 시작해서 정각까지 기다린다.
+  # GitHub 예약 실행은 몇 분 늦게 시작될 수 있어 :17분에 돌린다. (UTC 기준, 3~11시 = 한국 12~20시)
+  schedule:
+    - cron: "17 3-11 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "now = 지금 바로 빈자리 확인 / scheduled = 곧 열리는 지점 감시"
+        default: now
+        type: choice
+        options: [now, scheduled]
+
+concurrency:
+  group: watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 감시
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "now" ]; then
+            python -m yscape.watch --now
+          else
+            python -m yscape.watch
+          fi

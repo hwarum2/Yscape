@@ -1,0 +1,122 @@
+import argparse
+import unittest
+from datetime import date, datetime
+from pathlib import Path
+from unittest import mock
+
+from yscape import watch, xdungeon
+from yscape.xdungeon import KST
+
+FIX = Path(__file__).parent / "fixtures"
+OPEN_PAGE = (FIX / "hongdae_2026-12-27.html").read_text(encoding="utf-8")
+CLOSED_PAGE = (FIX / "hongdae_2026-12-28.html").read_text(encoding="utf-8")
+
+
+def args(**kw):
+    base = dict(dry_run=True, lookahead=70, late_grace=10, lead=0, interval=0, max_wait=5)
+    base.update(kw)
+    return argparse.Namespace(**base)
+
+
+class ParseTest(unittest.TestCase):
+    def test_open_page(self):
+        themes = xdungeon.parse_themes(OPEN_PAGE)
+        self.assertEqual(len(themes), 4)
+        t = themes[0]
+        self.assertEqual(t.name, "사라진 보물 : 대저택의 비밀")
+        self.assertTrue(t.is_open)
+        self.assertEqual(t.slots[0].time, "10:00")
+        self.assertTrue(t.slots[0].available)
+        self.assertIn("crypt_data=", t.slots[0].url)
+        self.assertNotIn("theme_num=", t.slots[0].url)
+        dead = [s for s in t.slots if s.time == "12:40"][0]
+        self.assertFalse(dead.available)
+        self.assertIsNone(dead.url)
+
+    def test_closed_page(self):
+        themes = xdungeon.parse_themes(CLOSED_PAGE)
+        self.assertEqual(len(themes), 4)
+        self.assertTrue(all(not t.is_open and not t.slots for t in themes))
+
+    def test_find_branch_aliases(self):
+        self.assertEqual(xdungeon.find_branch("홍대던전3"), "홍대던전Ⅲ")
+        self.assertEqual(xdungeon.find_branch("던전루나"), "던전루나(강남)")
+        self.assertEqual(xdungeon.find_branch("서면던전 레드"), "서면던전 레드(부산)")
+        with self.assertRaises(ValueError):
+            xdungeon.find_branch("없는지점")
+
+    def test_open_window(self):
+        # 12/21 13:00에 홍대던전은 12/27이 새로 열린다 (사이트에서 확인한 동작)
+        self.assertEqual(xdungeon.newly_opened_date(date(2026, 12, 21)), date(2026, 12, 27))
+
+
+class MessageTest(unittest.TestCase):
+    def target(self, **kw):
+        base = dict(branch="홍대던전", theme="사라진 보물", dates={date(2026, 12, 27)}, weekdays=set(), times=[])
+        base.update(kw)
+        return watch.Target(**base)
+
+    def test_available_times(self):
+        themes = xdungeon.parse_themes(OPEN_PAGE)
+        msg = watch.build_message(self.target(times=["11:20", "12:40"]), date(2026, 12, 27), themes, True)
+        self.assertIn("11:20 예약하기", msg)
+        self.assertNotIn("12:40 예약하기", msg)
+
+    def test_all_full(self):
+        themes = xdungeon.parse_themes(OPEN_PAGE)
+        msg = watch.build_message(self.target(times=["12:40"]), date(2026, 12, 27), themes, True)
+        self.assertIn("마감", msg)
+        self.assertIsNone(watch.build_message(self.target(times=["12:40"]), date(2026, 12, 27), themes, False))
+
+    def test_not_open_yet(self):
+        themes = xdungeon.parse_themes(CLOSED_PAGE)
+        self.assertIsNone(watch.build_message(self.target(), date(2026, 12, 28), themes, True))
+
+    def test_unknown_theme(self):
+        themes = xdungeon.parse_themes(OPEN_PAGE)
+        msg = watch.build_message(self.target(theme="없는테마"), date(2026, 12, 27), themes, True)
+        self.assertIn("찾지 못했어요", msg)
+
+
+class ScheduleTest(unittest.TestCase):
+    def test_waits_then_notifies_when_open(self):
+        t = watch.Target("홍대던전", "사라진 보물", set(), {6}, [])  # 일요일 (12/27)
+        pages = [CLOSED_PAGE, CLOSED_PAGE, OPEN_PAGE]
+        now = datetime(2026, 12, 21, 12, 59, 59, tzinfo=KST)
+        sent = []
+        with mock.patch.object(xdungeon, "fetch_html", side_effect=lambda url, **_: pages.pop(0)), \
+             mock.patch.object(watch, "notify", side_effect=lambda text, a: sent.append(text)), \
+             mock.patch.object(watch, "datetime") as dt, mock.patch.object(watch._time, "sleep"):
+            dt.now.return_value = now
+            watch.run_scheduled([t], now, args())
+        self.assertEqual(len(sent), 1)
+        self.assertIn("예약 가능", sent[0])
+        self.assertEqual(pages, [])
+
+    def test_skips_other_branches_and_days(self):
+        t = watch.Target("홍대던전", "사라진 보물", set(), {5}, [])  # 토요일 아님
+        now = datetime(2026, 12, 21, 12, 30, tzinfo=KST)
+        with mock.patch.object(xdungeon, "fetch_html") as fh:
+            watch.run_scheduled([t], now, args())
+            fh.assert_not_called()
+        t2 = watch.Target("강남던전", "x", set(), {6}, [])  # 16:00 오픈, 70분 밖
+        with mock.patch.object(xdungeon, "fetch_html") as fh:
+            watch.run_scheduled([t2], now, args())
+            fh.assert_not_called()
+
+    def test_load_targets(self):
+        p = FIX / "targets_sample.toml"
+        p.write_text('[[target]]\nbranch="홍대던전3"\ntheme="경성"\nweekdays=["토요일","sun"]\ntimes=["9:00"]\n'
+                     '[[target]]\nbranch="홍대던전"\ntheme="a"\ndates=["2026-12-28"]\nenabled=false\n', encoding="utf-8")
+        try:
+            ts = watch.load_targets(p)
+        finally:
+            p.unlink()
+        self.assertEqual(len(ts), 1)
+        self.assertEqual(ts[0].branch, "홍대던전Ⅲ")
+        self.assertEqual(ts[0].weekdays, {5, 6})
+        self.assertEqual(ts[0].times, ["09:00"])
+
+
+if __name__ == "__main__":
+    unittest.main()
