@@ -13,3 +13,9 @@ theme = "날씨의 신"
 weekdays = ["토", "일"]
 times = ["18:20", "19:40"]
 enabled = false   # 예시예요. 원하는 테마로 바꾸고 true로 바꾸세요.
+
+# 오늘(12/21) 19:00 오픈 테스트용. 알림 확인 후 지워도 돼요.
+[[target]]
+branch = "던전스텔라"
+theme = "TIENTANG CITY"
+dates = ["2026-12-27"]
