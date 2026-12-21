@@ -66,7 +66,10 @@ def main() -> int:
     args = argparse.Namespace(dry_run=False, lookahead=7, late_grace=10, lead=20, interval=1.5, max_wait=600)
     done: set = set()
     last_pull = 0.0
-    telegram.send("🟢 Yscape 서버가 시작됐어요. /list 로 감시 목록을 볼 수 있어요.", token, chat_id)
+    try:
+        telegram.send("🟢 Yscape 서버가 시작됐어요. /list 로 감시 목록을 볼 수 있어요.", token, chat_id)
+    except Exception:
+        traceback.print_exc()
     while True:
         try:
             if time.time() - last_pull > 600:
