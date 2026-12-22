@@ -10,13 +10,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
 import threading
 import time
 import traceback
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from . import bot, telegram, watch
@@ -46,11 +47,31 @@ def bot_loop(token: str, chat_id: str, targets_path: Path) -> None:
             time.sleep(10)
 
 
-def git_pull() -> None:
-    if (ROOT / ".git").exists():
-        r = subprocess.run(["git", "-C", str(ROOT), "pull", "-q", "--ff-only"], capture_output=True, text=True)
-        if r.returncode != 0:
-            print("[git pull 실패]", r.stderr.strip(), flush=True)
+def _git(*a: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True)
+
+
+def git_pull() -> bool:
+    """최신 코드/목록을 가져온다. 파이썬 코드가 바뀌었으면 True."""
+    if not (ROOT / ".git").exists():
+        return False
+    before = _git("rev-parse", "HEAD").stdout.strip()
+    r = _git("pull", "-q", "--ff-only")
+    if r.returncode != 0:
+        print("[git pull 실패]", r.stderr.strip(), flush=True)
+        return False
+    after = _git("rev-parse", "HEAD").stdout.strip()
+    if before == after:
+        return False
+    changed = _git("diff", "--name-only", before, after).stdout.split()
+    return any(f.startswith("yscape/") and f.endswith(".py") for f in changed)
+
+
+def restart(done: set) -> None:
+    """새 코드로 자기 자신을 다시 실행한다 (systemd 입장에서는 같은 프로세스)."""
+    print("[코드 변경] 새 버전으로 재시작합니다.", flush=True)
+    os.environ["YSCAPE_DONE"] = json.dumps([[b, d.isoformat()] for b, d in done])
+    os.execv(sys.executable, [sys.executable, "-u", "-m", "yscape.server", *sys.argv[1:]])
 
 
 def main() -> int:
@@ -66,17 +87,23 @@ def main() -> int:
     args = argparse.Namespace(dry_run=False, lookahead=7, late_grace=10, lead=20, interval=1.5, max_wait=600)
     done: set = set()
     last_pull = 0.0
-    try:
-        telegram.send("🟢 Yscape 서버가 시작됐어요. /list 로 감시 목록을 볼 수 있어요.", token, chat_id)
-    except Exception:
-        traceback.print_exc()
+    restarted = os.environ.pop("YSCAPE_DONE", None)
+    if restarted is not None:  # 자동 업데이트 재시작: 처리한 오픈 기록을 이어받고 시작 메시지는 생략
+        done.update((b, date.fromisoformat(d)) for b, d in json.loads(restarted))
+    else:
+        try:
+            telegram.send("🟢 Yscape 서버가 시작됐어요. /list 로 감시 목록을 볼 수 있어요.", token, chat_id)
+        except Exception:
+            traceback.print_exc()
     while True:
         try:
             if time.time() - last_pull > 600:
-                git_pull()
                 last_pull = time.time()
-            targets = watch.load_targets(a.targets)
-            watch.run_scheduled(targets, datetime.now(KST), args, done)
+                if git_pull():
+                    restart(done)
+            now = datetime.now(KST)
+            targets = watch.load_targets(a.targets, now)
+            watch.run_scheduled(targets, now, args, done)
         except SystemExit as e:  # targets.toml 설정 오류
             print(e, flush=True)
         except Exception:

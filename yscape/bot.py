@@ -29,7 +29,8 @@ def api(token: str, method: str, **params) -> dict:
 def reply_for(text: str, targets_path: Path) -> str | None:
     cmd = text.strip().split()[0].split("@")[0].lower() if text.strip() else ""
     if cmd in ("/list", "/목록", "목록", "리스트"):
-        return watch.describe_targets(watch.load_targets(targets_path), datetime.now(KST))
+        now = datetime.now(KST)
+        return watch.describe_targets(watch.load_targets(targets_path, now), now)
     if cmd in ("/help", "/start", "도움말"):
         return HELP
     return None

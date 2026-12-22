@@ -39,6 +39,8 @@ curl -fsSL https://raw.githubusercontent.com/hwarum2/Yscape/claude/project-threa
 ## 이후 관리
 
 - 감시 목록은 지금처럼 GitHub에서 `targets.toml` 을 고치면 돼요. 서버가 10분마다 가져가요.
+- 코드가 바뀌어도 서버가 10분 안에 가져가서 스스로 재시작해요. (2026-12-22 이전에 설치했다면 `sudo systemctl restart yscape` 를 한 번만 실행해 주세요.)
+- 오픈 시각이 지난 날짜는 /list 와 감시 대상에서 자동으로 빠져요. 요일로 적은 대상은 계속 남아요.
 - 상태 보기: `sudo systemctl status yscape`
 - 로그 보기: `journalctl -u yscape -f`
 - 재시작: `sudo systemctl restart yscape`

@@ -51,7 +51,21 @@ def parse_weekday(w) -> int:
     raise ValueError(f"요일 '{w}'을(를) 알 수 없어요 (예: 토, 일, sat)")
 
 
-def load_targets(path: Path) -> list[Target]:
+PRUNE_GRACE = timedelta(minutes=15)
+
+
+def prune(targets: list[Target], now: datetime) -> list[Target]:
+    """오픈 시각이 이미 지난 날짜는 빼고, 남은 날짜가 없는 대상은 목록에서 없앤다 (요일 대상은 유지)."""
+    kept = []
+    for t in targets:
+        dates = {d for d in t.dates if open_at_for(t.branch, d) + PRUNE_GRACE > now}
+        if dates or t.weekdays:
+            kept.append(Target(t.branch, t.theme, dates, t.weekdays, t.times))
+    return kept
+
+
+def load_targets(path: Path, now: datetime | None = None) -> list[Target]:
+    """targets.toml 읽기. now를 주면 이미 오픈이 끝난 날짜는 자동으로 뺀다."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     targets = []
     for i, t in enumerate(data.get("target", []), 1):
@@ -67,7 +81,7 @@ def load_targets(path: Path) -> list[Target]:
         if not dates and not weekdays:
             raise SystemExit(f"targets.toml {i}번째 대상: dates 또는 weekdays 중 하나는 적어야 해요.")
         targets.append(Target(branch, t["theme"], dates, weekdays, times))
-    return targets
+    return prune(targets, now) if now is not None else targets
 
 
 def fmt_day(d: date) -> str:
@@ -260,7 +274,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-wait", type=float, default=600, help="오픈 후 몇 초까지 기다릴지 (기본 600)")
     args = p.parse_args(argv)
 
-    targets = load_targets(args.targets)
+    targets = load_targets(args.targets, datetime.now(KST))
     if args.list:
         notify("✏️ 감시 목록이 바뀌었어요\n\n" + describe_targets(targets, datetime.now(KST)), args)
         return 0

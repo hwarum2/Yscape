@@ -176,3 +176,18 @@ class DescribeTest(unittest.TestCase):
             self.assertIsNone(bot.reply_for("안녕", p))
         finally:
             p.unlink()
+
+
+class PruneTest(unittest.TestCase):
+    def test_prune_past_openings(self):
+        ts = [watch.Target("강남던전", "강남목욕탕", {date(2026, 12, 31)}, set(), ["18:40"]),
+              watch.Target("강남던전", "강남목욕탕", {date(2026, 12, 28)}, set(), []),
+              watch.Target("던전스텔라", "x", {date(2026, 12, 27)}, set(), []),
+              watch.Target("홍대던전", "y", {date(2026, 12, 26)}, {5}, [])]
+        ts[2].branch = "던전스텔라(강남)"
+        now = datetime(2026, 12, 22, 16, 10, tzinfo=KST)  # 12/28 오픈(16:00) 10분 뒤
+        kept = watch.prune(ts, now)
+        self.assertEqual([(t.theme, sorted(t.dates)) for t in kept],
+                         [("강남목욕탕", [date(2026, 12, 31)]), ("강남목욕탕", [date(2026, 12, 28)]), ("y", [])])
+        later = datetime(2026, 12, 22, 16, 20, tzinfo=KST)
+        self.assertEqual(len(watch.prune(ts, later)), 2)  # 12/28 대상도 빠지고, 요일 대상은 남음
